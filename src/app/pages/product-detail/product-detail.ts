@@ -2,8 +2,8 @@ import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { ProductService } from '../../services/product.service';
-import { Product } from '../../models/product.model';
 import { CommonModule } from '@angular/common';
+import { Product } from '../../models/product.model';
 
 @Component({
   selector: 'app-product-detail',
@@ -12,41 +12,64 @@ import { CommonModule } from '@angular/common';
 })
 export class ProductDetail implements OnInit {
   product: Product | undefined;
-  userEmail = '';
+  user: User | null = null;
+  loading = false;
+  errorMessage = '';
 
   constructor(
-    private route: ActivatedRoute,
+    private activatedRoute: ActivatedRoute,
     private router: Router,
-    private auth: AuthService,
+    private authService: AuthService,
     private productService: ProductService
   ) { }
 
   ngOnInit() {
-    const user = this.auth.getCurrentUser;
-    if (!user) {
+    this.user = this.authService.getCurrentUser;
+    if (!this.user) {
       this.router.navigate(['/']);
       return;
     }
-    this.userEmail = user.email;
 
-    const id = Number(this.route.snapshot.paramMap.get('id'));
-    if (!id) {
+    const productId = this.activatedRoute.snapshot.paramMap.get('id');
+    if (!productId) {
       this.router.navigate(['/products']);
       return;
     }
-    this.product = this.productService.getProduct(this.userEmail, id);
+
+    this.loadProduct(productId);
+  }
+
+  private loadProduct(productId: string) {
+    this.loading = true;
+    this.productService.getProductById(this.user!.id!, productId).subscribe({
+      next: (p) => {
+        this.product = p;
+        this.loading = false;
+      },
+      error: (err) => {
+        console.error('Failed to load product:', err);
+        this.errorMessage = 'Failed to load product';
+        this.loading = false;
+      },
+    });
   }
 
   edit() {
-    if (!this.product) return;
+    if (!this.product?.id) return;
     this.router.navigate(['/edit', this.product.id]);
   }
 
   delete() {
-    if (!this.product) return;
+    if (!this.product?.id) return;
     if (!confirm('Delete this product?')) return;
-    this.productService.deleteProduct(this.userEmail, this.product.id);
-    this.router.navigate(['/products']);
+
+    this.productService.deleteProduct(this.user!.id!, this.product.id).subscribe({
+      next: () => this.router.navigate(['/products']),
+      error: (err) => {
+        console.error('Failed to delete product:', err);
+        alert('Failed to delete product');
+      },
+    });
   }
 
   back() {

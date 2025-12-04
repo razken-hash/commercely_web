@@ -1,29 +1,36 @@
 import { Injectable } from '@angular/core';
+import { HttpClient } from '@angular/common/http';
+import { Observable } from 'rxjs';
+import { Product } from '../models/product.model';
 
 @Injectable({ providedIn: 'root' })
 export class ProductService {
-  products: any = {};
+  private apiUrl = 'http://localhost:8080/api/v1/users'; // Base URL
 
-  getProducts(email: string) {
-    return this.products[email] || [];
+  constructor(private http: HttpClient) { }
+
+  // GET all products for a user
+  getAllProducts(userId: string): Observable<Product[]> {
+    return this.http.get<Product[]>(`${this.apiUrl}/${userId}/products`);
   }
 
-  addProduct(email: string, product: any) {
-    if (!this.products[email]) this.products[email] = [];
-    this.products[email].push({ ...product, id: Date.now() });
+  // GET a product by ID for a user
+  getProductById(userId: string, productId: string): Observable<Product> {
+    return this.http.get<Product>(`${this.apiUrl}/${userId}/products/${productId}`);
   }
 
-  updateProduct(email: string, updated: any) {
-    this.products[email] = this.getProducts(email).map((p: any) =>
-      p.id === updated.id ? updated : p
-    );
+  // CREATE a product for a user
+  createProduct(userId: string, product: Product): Observable<Product> {
+    return this.http.post<Product>(`${this.apiUrl}/${userId}/products`, product);
   }
 
-  deleteProduct(email: string, id: number) {
-    this.products[email] = this.getProducts(email).filter((p: any) => p.id !== id);
+  // UPDATE a product for a user
+  updateProduct(userId: string, productId: string, product: Product): Observable<Product> {
+    return this.http.put<Product>(`${this.apiUrl}/${userId}/products/${productId}`, product);
   }
 
-  getProduct(email: string, id: number) {
-    return this.getProducts(email).find((p: any) => p.id === id);
+  // DELETE a product for a user
+  deleteProduct(userId: string, productId: string): Observable<void> {
+    return this.http.delete<void>(`${this.apiUrl}/${userId}/products/${productId}`);
   }
 }

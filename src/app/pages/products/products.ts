@@ -2,8 +2,8 @@ import { Component, OnInit } from '@angular/core';
 import { Router } from '@angular/router';
 import { AuthService } from '../../services/auth.service';
 import { ProductService } from '../../services/product.service';
-import { Product } from '../../models/product.model';
 import { CommonModule } from '@angular/common';
+import { Product } from '../../models/product.model';
 
 @Component({
   selector: 'app-products',
@@ -11,9 +11,10 @@ import { CommonModule } from '@angular/common';
   templateUrl: './products.html',
 })
 export class Products implements OnInit {
-  userName = '';
-  userEmail = '';
+  user: User | null = null;
   products: Product[] = [];
+  loading = false;
+  errorMessage = '';
 
   constructor(
     private auth: AuthService,
@@ -22,18 +23,33 @@ export class Products implements OnInit {
   ) { }
 
   ngOnInit() {
-    const user = this.auth.getCurrentUser;
-    if (!user) {
+    this.user = this.auth.getCurrentUser;
+
+    if (!this.user || !this.user.id) {
       this.router.navigate(['/']);
       return;
     }
-    this.userName = user.name;
-    this.userEmail = user.email;
+
     this.load();
   }
 
+
   load() {
-    this.products = this.productService.getProducts(this.userEmail);
+    if (!this.user?.id) return;
+
+    this.loading = true;
+
+    this.productService.getAllProducts(this.user.id).subscribe({
+      next: (products) => {
+        this.products = products;
+        this.loading = false;
+      },
+      error: (err) => {
+        console.error('Failed to load products:', err);
+        this.errorMessage = 'Failed to load products';
+        this.loading = false;
+      },
+    });
   }
 
   addProduct() {
@@ -50,8 +66,15 @@ export class Products implements OnInit {
 
   deleteProduct(product: Product) {
     if (!confirm('Delete this product?')) return;
-    this.productService.deleteProduct(this.userEmail, product.id);
-    this.load();
+    if (!this.user!.id! || !product.id) return;
+
+    this.productService.deleteProduct(this.user!.id!, product.id!).subscribe({
+      next: () => this.load(),
+      error: (err) => {
+        console.error('Failed to delete product:', err);
+        alert('Failed to delete product');
+      },
+    });
   }
 
   logout() {

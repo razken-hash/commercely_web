@@ -2,9 +2,9 @@ import { Component, OnInit } from '@angular/core';
 import { ActivatedRoute, Router } from '@angular/router';
 import { ProductService } from '../../services/product.service';
 import { AuthService } from '../../services/auth.service';
-import { Product } from '../../models/product.model';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { Product } from '../../models/product.model';
 
 @Component({
   selector: 'app-edit-product',
@@ -13,32 +13,46 @@ import { FormsModule } from '@angular/forms';
 })
 export class EditProduct implements OnInit {
   editingProduct: Product | null = null;
-  form = { name: '', description: '', price: '' };
-  userEmail = '';
+  user: User | null = null;
+
+  form = { name: '', description: '', price: 0 };
+  loading = false;
+  errorMessage = '';
 
   constructor(
     private productService: ProductService,
-    private auth: AuthService,
+    private authService: AuthService,
     private router: Router,
-    private route: ActivatedRoute
+    private activatedRoute: ActivatedRoute
   ) { }
 
   ngOnInit() {
-    const user = this.auth.getCurrentUser;
-    if (!user) {
+    this.user = this.authService.getCurrentUser;
+
+    if (!this.user || !this.user.id) {
       this.router.navigate(['/']);
       return;
     }
-    this.userEmail = user.email;
 
-    const idParam = this.route.snapshot.paramMap.get('id');
-    if (idParam) {
-      const id = Number(idParam);
-      const p = this.productService.getProduct(this.userEmail, id);
-      if (p) {
-        this.editingProduct = p;
-        this.form = { name: p.name, description: p.description || '', price: String(p.price) };
-      }
+    const productId = this.activatedRoute.snapshot.paramMap.get('id');
+    if (productId) {
+      this.loading = true;
+      this.productService.getProductById(this.user!.id!, productId).subscribe({
+        next: (p) => {
+          this.editingProduct = p;
+          this.form = {
+            name: p.name,
+            description: p.description || '',
+            price: p.price,
+          };
+          this.loading = false;
+        },
+        error: (err) => {
+          console.error('Failed to load product:', err);
+          this.errorMessage = 'Failed to load product';
+          this.loading = false;
+        },
+      });
     }
   }
 
@@ -48,14 +62,35 @@ export class EditProduct implements OnInit {
       return;
     }
 
-    if (this.editingProduct) {
-      const updated: Product = { id: this.editingProduct.id, name: this.form.name, description: this.form.description, price: Number(this.form.price) };
-      this.productService.updateProduct(this.userEmail, updated);
-    } else {
-      this.productService.addProduct(this.userEmail, { name: this.form.name, description: this.form.description, price: this.form.price });
-    }
+    const productData: Product = {
+      name: this.form.name,
+      description: this.form.description,
+      price: Number(this.form.price),
+    };
 
-    this.router.navigate(['/products']);
+    if (this.editingProduct && this.editingProduct.id) {
+      // Update existing product
+      this.productService
+        .updateProduct(this.user!.id!, this.editingProduct.id, productData)
+        .subscribe({
+          next: () => this.router.navigate(['/products']),
+          error: (err) => {
+            console.error('Failed to update product:', err);
+            alert('Failed to update product');
+          },
+        });
+    } else {
+      // Create new product
+      console.log('Creating product for user:', this.user);
+      console.log('Creating product for user:', productData);
+      this.productService.createProduct(this.user!.id!, productData).subscribe({
+        next: () => this.router.navigate(['/products']),
+        error: (err) => {
+          console.error('Failed to create product:', err);
+          alert('Failed to create product');
+        },
+      });
+    }
   }
 
   cancel() {
